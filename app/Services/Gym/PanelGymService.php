@@ -261,8 +261,8 @@ class PanelGymService
 
     /**
      * Cobrado separado en rubros:
-     *  gym         = cuotas + servicios (pase x dia, lockers) + kiosco (bebidas, barritas)
-     *  suplementos = articulos categoria suplementos
+     *  cuotas    = cuotas + servicios (pase x dia, lockers)
+     *  productos = todos los articulos vendidos (kiosco, bebidas, suplementos, accesorios)
      */
     private function rubros(array $cobros, array $productos): array
     {
@@ -278,17 +278,15 @@ class PanelGymService
         $tot = fn (array $x) => $x + ['total' => $x['efectivo'] + $x['electronico']];
 
         $cuotas = $tot(['efectivo' => $cobros['cuotas']['efectivo'], 'electronico' => $cobros['cuotas']['electronico'], 'cantidad' => $cobros['cuotas']['cantidad']]);
-        $kiosco = $tot($suma('productos'));
         $servicios = $tot($suma('servicios'));
-        $gym = $tot([
-            'efectivo' => $cuotas['efectivo'] + $kiosco['efectivo'] + $servicios['efectivo'],
-            'electronico' => $cuotas['electronico'] + $kiosco['electronico'] + $servicios['electronico'],
-            'cantidad' => $cuotas['cantidad'] + $kiosco['cantidad'] + $servicios['cantidad'],
-        ]);
 
         return [
-            'gym' => $gym + ['detalle' => ['cuotas' => $cuotas, 'servicios' => $servicios, 'kiosco' => $kiosco]],
-            'suplementos' => $tot($suma('suplementos')),
+            'cuotas' => $tot([
+                'efectivo' => $cuotas['efectivo'] + $servicios['efectivo'],
+                'electronico' => $cuotas['electronico'] + $servicios['electronico'],
+                'cantidad' => $cuotas['cantidad'] + $servicios['cantidad'],
+            ]) + ['detalle' => ['cuotas' => $cuotas, 'servicios' => $servicios]],
+            'productos' => $tot($suma('productos')),
         ];
     }
 

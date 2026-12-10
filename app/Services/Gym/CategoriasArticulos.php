@@ -5,7 +5,7 @@ namespace App\Services\Gym;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Clasifica los articulos de Gym-Manager en Productos / Suplementos / Servicios.
+ * Clasifica los articulos de Gym-Manager en Productos (incluye suplementos) / Servicios.
  * Primero mira si hay una categoria asignada a mano (tabla gm_articulo_categorias);
  * si no, adivina por palabras clave del nombre.
  */
@@ -13,13 +13,11 @@ class CategoriasArticulos
 {
     public const CATEGORIAS = [
         'productos' => 'Productos',
-        'suplementos' => 'Suplementos',
         'servicios' => 'Servicios',
     ];
 
     private const REGLAS = [
         'servicios' => '/\b(PASES?|LOCKERS?|ALQUILER|CLASES?|CUOTAS?|MATRICULA|INSCRIPCION|ABONO)\b/',
-        'suplementos' => '/(PROTEIN|WHEY|CREATIN|\bCREA\b|BCAA|AMINO|\bEAAS?\b|COLAGENO|COLLAGEN|MAGNESIO|CITRACTO|CITRATO|OMEGA|PRE ?- ?ENTRENO|PRE ENTRENO|PRE ?- ?WORK|PREWORK|QUEMADOR|\bLIPO\b|CUTZ|MULTIVITAMIN|VITAMINA|GLUTAMIN|NITRO|NITRIC|CAFFEINE|CAFEINA|\bK2\b|\bNAD\b|FUEL MAX|TESTO|PUMP|GAINER|\bMASS\b|\bZMA\b|CARNITINA|VITALIZA|ASHWAGANDHA|ELECTROLITO)/',
     ];
 
     private ?array $manual = null;

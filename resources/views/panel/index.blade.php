@@ -193,7 +193,7 @@
                             <template x-for="r in rubrosLista(ini().rubros)" :key="r.key">
                                 <div class="bg-black rounded-xl px-3 py-2.5">
                                     <div class="flex items-center justify-between">
-                                        <span class="text-sm font-semibold" :class="r.key === 'gym' ? 'text-ripper' : ''" x-text="r.nombre"></span>
+                                        <span class="text-sm font-semibold" :class="r.key === 'cuotas' ? 'text-ripper' : ''" x-text="r.nombre"></span>
                                         <span class="font-black" x-text="plata(r.datos.total)"></span>
                                     </div>
                                     <div class="flex justify-between text-[11px] text-neutral-500 mt-1">
@@ -316,17 +316,17 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <template x-for="r in rubrosLista(per.rubros)" :key="r.key">
-                            <div class="bg-ripper-card border rounded-2xl p-4" :class="r.key === 'gym' ? 'border-ripper' : 'border-ripper-line'">
+                            <div class="bg-ripper-card border rounded-2xl p-4" :class="r.key === 'cuotas' ? 'border-ripper' : 'border-ripper-line'">
                                 <div class="flex justify-between text-xs">
-                                    <span class="font-semibold" :class="r.key === 'gym' ? 'text-ripper' : 'text-neutral-300'" x-text="r.nombre"></span>
-                                    <span class="text-neutral-500" x-text="r.datos.cantidad + (r.key === 'gym' ? ' operaciones' : ' u.')"></span>
+                                    <span class="font-semibold" :class="r.key === 'cuotas' ? 'text-ripper' : 'text-neutral-300'" x-text="r.nombre"></span>
+                                    <span class="text-neutral-500" x-text="r.datos.cantidad + (r.key === 'cuotas' ? ' operaciones' : ' u.')"></span>
                                 </div>
                                 <div class="text-2xl font-black mt-1" x-text="plata(r.datos.total)"></div>
                                 <div class="flex justify-between text-xs text-neutral-500 mt-2"><span>Efectivo</span><span class="text-white" x-text="plata(r.datos.efectivo)"></span></div>
                                 <div class="flex justify-between text-xs text-neutral-500"><span>Electrónico</span><span class="text-white" x-text="plata(r.datos.electronico)"></span></div>
-                                <template x-if="r.key === 'gym'">
+                                <template x-if="r.key === 'cuotas'">
                                     <div class="mt-3 pt-2 border-t border-ripper-line space-y-1">
-                                        <template x-for="dd in [['cuotas','Cuotas'],['servicios','Pase x día / lockers'],['kiosco','Kiosco (bebidas, barritas, accesorios)']]" :key="dd[0]">
+                                        <template x-for="dd in [['cuotas','Cuotas'],['servicios','Pase x día / lockers']]" :key="dd[0]">
                                             <div class="flex justify-between text-xs">
                                                 <span class="text-neutral-400" x-text="dd[1]"></span>
                                                 <span x-text="plata(r.datos.detalle[dd[0]].total)"></span>
@@ -334,7 +334,7 @@
                                         </template>
                                     </div>
                                 </template>
-                                <button x-show="r.key !== 'gym'" @click="ir(r.key)" class="mt-3 text-xs text-ripper">Ver artículos →</button>
+                                <button x-show="r.key === 'productos'" @click="ir(r.key)" class="mt-3 text-xs text-ripper">Ver artículos →</button>
                             </div>
                         </template>
                     </div>
@@ -361,7 +361,7 @@
                 </div>
             </template>
 
-            {{-- ===================================================== PRODUCTOS / SUPLEMENTOS (periodo) --}}
+            {{-- ===================================================== PRODUCTOS (periodo) --}}
             <template x-if="usaCategoria(vista) && per">
                 <div class="space-y-4">
                     <div class="grid grid-cols-2 gap-3">
@@ -497,7 +497,6 @@ function panel() {
         ingresos:     { nombre: 'Ingresos',      icono: ic('M11 16l-4-4m0 0l4-4m-4 4h14M7 20H5a2 2 0 01-2-2V6a2 2 0 012-2h2') },
         cobros:       { nombre: 'Cobros',        icono: ic('M12 8c-2 0-3 .9-3 2s1 2 3 2 3 .9 3 2-1 2-3 2m0-8V6m0 10v2m9-6a9 9 0 11-18 0 9 9 0 0118 0z') },
         productos:    { nombre: 'Productos',     icono: ic('M8 2h8l1 4H7l1-4zM6 6h12l-1 15a1 1 0 01-1 1H8a1 1 0 01-1-1L6 6z') },
-        suplementos:  { nombre: 'Suplementos',   icono: ic('M9 3h6v3H9zM7 6h10v14a1 1 0 01-1 1H8a1 1 0 01-1-1V6zm3 6h4m-2-2v4') },
         vencimientos: { nombre: 'Vencimientos',  icono: ic('M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z') },
         categorias:   { nombre: 'Categorías',    icono: ic('M7 7h.01M3 3h8l10 10-8 8L3 11V3z') },
     };
@@ -512,7 +511,7 @@ function panel() {
         grupos: [
             { nombre: 'Hoy', items: [item('inicio'), item('adentro'), item('vencimientos')] },
             { nombre: 'Reportes', items: [item('ingresos'), item('cobros')] },
-            { nombre: 'Ventas', items: [item('productos'), item('suplementos')] },
+            { nombre: 'Ventas', items: [item('productos')] },
             { nombre: 'Configuración', items: [item('categorias')] },
         ],
 
@@ -547,8 +546,8 @@ function panel() {
             else if (this.vista === 'categorias') this.cargarCategorias();
             else this.$nextTick(() => this.dibujar());
         },
-        usaPeriodo(v) { return ['inicio', 'ingresos', 'cobros', 'productos', 'suplementos'].includes(v); },
-        usaCategoria(v) { return ['productos', 'suplementos'].includes(v); },
+        usaPeriodo(v) { return ['inicio', 'ingresos', 'cobros', 'productos'].includes(v); },
+        usaCategoria(v) { return v === 'productos'; },
         tituloVista() { return VISTAS[this.vista].nombre; },
         nombreSede() {
             if (!this.sede) return 'Todas las sedes';
@@ -651,7 +650,7 @@ function panel() {
         },
         rubrosLista(r) {
             if (!r) return [];
-            return [['gym', 'Gym'], ['suplementos', 'Suplementos']].map(([key, nombre]) => ({ key, nombre, datos: r[key] }));
+            return [['cuotas', 'Cuotas'], ['productos', 'Productos']].map(([key, nombre]) => ({ key, nombre, datos: r[key] }));
         },
         productosDe(cat) { return this.per ? this.per.productos.filter(p => p.categoria === cat) : []; },
         stockDe(cat) { return this.per ? this.per.stock.filter(p => p.categoria === cat) : []; },
