@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PanelGymController;
+use App\Http\Controllers\SociosController;
+use App\Http\Controllers\VentasController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/panel');
@@ -13,9 +15,30 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-    Route::get('/panel', [PanelGymController::class, 'index'])->name('panel');
-    Route::get('/panel/gym/resumen', [PanelGymController::class, 'resumen'])->name('panel.resumen');
-    Route::get('/panel/api/periodo', [PanelGymController::class, 'periodo'])->name('panel.periodo');
-    Route::get('/panel/api/categorias', [PanelGymController::class, 'categorias'])->name('panel.categorias');
-    Route::post('/panel/api/categorias', [PanelGymController::class, 'guardarCategoria'])->name('panel.categorias.guardar');
+
+    // ---------- Solo admin: reportes y configuracion
+    Route::middleware('rol:admin')->group(function () {
+        Route::get('/panel', [PanelGymController::class, 'index'])->name('panel');
+        Route::get('/panel/gym/resumen', [PanelGymController::class, 'resumen'])->name('panel.resumen');
+        Route::get('/panel/api/periodo', [PanelGymController::class, 'periodo'])->name('panel.periodo');
+        Route::get('/panel/api/categorias', [PanelGymController::class, 'categorias'])->name('panel.categorias');
+        Route::post('/panel/api/categorias', [PanelGymController::class, 'guardarCategoria'])->name('panel.categorias.guardar');
+        Route::post('/panel/api/actividades/config', [SociosController::class, 'guardarActividad'])->name('panel.actividades.config');
+        Route::post('/panel/api/caja/anular', [VentasController::class, 'anular'])->name('panel.caja.anular');
+    });
+
+    // ---------- Admin y cajero: socios, cobros, ventas, caja del dia y puerta (se aplican en Gym-Manager via el agente)
+    Route::middleware('rol:admin,cajero')->group(function () {
+        Route::get('/panel/socios', [SociosController::class, 'index'])->name('panel.socios');
+        Route::get('/panel/api/socios', [SociosController::class, 'buscar'])->name('panel.socios.buscar');
+        Route::post('/panel/api/socios', [SociosController::class, 'guardar'])->name('panel.socios.guardar');
+        Route::post('/panel/api/socios/baja', [SociosController::class, 'baja'])->name('panel.socios.baja');
+        Route::get('/panel/api/socios/foto', [SociosController::class, 'foto'])->name('panel.socios.foto');
+        Route::get('/panel/api/socios/cambios', [SociosController::class, 'cambios'])->name('panel.socios.cambios');
+        Route::get('/panel/api/actividades', [SociosController::class, 'actividades'])->name('panel.actividades');
+        Route::post('/panel/api/puerta', [SociosController::class, 'abrirPuerta'])->name('panel.puerta');
+        Route::get('/panel/api/articulos', [VentasController::class, 'articulos'])->name('panel.articulos');
+        Route::post('/panel/api/ventas', [VentasController::class, 'vender'])->name('panel.ventas');
+        Route::get('/panel/api/caja', [VentasController::class, 'caja'])->name('panel.caja');
+    });
 });

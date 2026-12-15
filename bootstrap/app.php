@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Hostinger esta detras de proxy: confiar en X-Forwarded-* para https e IP real
         $middleware->trustProxies(at: '*');
         $middleware->redirectGuestsTo('/login');
+        $middleware->alias(['rol' => \App\Http\Middleware\Rol::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

@@ -72,6 +72,15 @@
                     </template>
                 </div>
             </template>
+
+            <div>
+                <div class="px-2 pb-1 text-[11px] uppercase tracking-wide text-neutral-600">Socios</div>
+                <a href="{{ route('panel.socios') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition text-neutral-300 hover:bg-black active:bg-black">
+                    <span class="w-5 h-5 shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.7 5.7L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.6a1 1 0 01.3-.7l6-6A6 6 0 1121 9z"/></svg></span>
+                    <span class="flex-1">Altas, cobros y llaveros</span>
+                </a>
+            </div>
         </nav>
 
         <div class="p-4 border-t border-ripper-line pb-seguro">

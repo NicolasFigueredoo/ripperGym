@@ -27,7 +27,7 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('panel'));
+        return redirect()->intended($request->user()->inicio());
     }
 
     public function logout(Request $request): RedirectResponse
