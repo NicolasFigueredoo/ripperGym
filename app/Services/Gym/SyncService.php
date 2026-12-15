@@ -66,6 +66,9 @@ class SyncService
         $borradas = 0;
         DB::transaction(function () use ($def, $filas, $p, $syncId, $modo, $sede, &$borradas) {
             foreach (array_chunk($filas, 500) as $chunk) {
+                if (in_array($def['destino'], ['gm_articulos', 'gm_actividades'], true)) {
+                    $this->registrarCambiosDePrecio($sede, $def['destino'], $chunk);
+                }
                 $actualizar = array_values(array_diff(array_keys($chunk[0]), [...$def['clave'], 'created_at']));
                 DB::table($def['destino'])->upsert($chunk, $def['clave'], $actualizar);
             }
@@ -89,6 +92,35 @@ class SyncService
         });
 
         return ['recibidas' => count($filas), 'borradas' => $borradas];
+    }
+
+    /**
+     * Los precios se cambian en Gym-Manager: al llegar el snapshot se compara con lo que habia
+     * y cada cambio (o producto/actividad nueva) queda en el visor de sucesos.
+     */
+    private function registrarCambiosDePrecio(Sede $sede, string $tabla, array $chunk): void
+    {
+        $clave = $tabla === 'gm_articulos' ? 'codigo' : 'origen_id';
+        $hayDatos = DB::table($tabla)->where('sede_id', $sede->id)->exists();
+        if (! $hayDatos) {
+            return;   // primera carga de la sede: no es un cambio
+        }
+        $antes = DB::table($tabla)->where('sede_id', $sede->id)
+            ->whereIn($clave, array_column($chunk, $clave))
+            ->get([$clave, 'nombre', 'precio'])->keyBy($clave);
+        $que = $tabla === 'gm_articulos' ? 'producto' : 'actividad';
+
+        foreach ($chunk as $f) {
+            $a = $antes[$f[$clave]] ?? null;
+            $nombre = trim((string) ($f['nombre'] ?? $f[$clave]));
+            if (! $a) {
+                Sucesos::registrar('precio', 'nuevo_'.$que, "Nuevo {$que} en Gym-Manager: {$nombre} a ".Sucesos::pesos((float) $f['precio']),
+                    $sede->id, null, ['precio' => $f['precio']], usuarioTexto: 'Gym-Manager');
+            } elseif (round((float) $a->precio, 2) !== round((float) $f['precio'], 2)) {
+                Sucesos::registrar('precio', 'precio_'.$que, "Cambió el precio de {$nombre}: ".Sucesos::pesos((float) $a->precio).' → '.Sucesos::pesos((float) $f['precio']),
+                    $sede->id, null, ['antes' => (float) $a->precio, 'despues' => (float) $f['precio']], usuarioTexto: 'Gym-Manager');
+            }
+        }
     }
 
     // ---------------------------------------------------------------- mappers

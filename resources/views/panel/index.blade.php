@@ -80,6 +80,20 @@
                     <span class="w-5 h-5 shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.7 5.7L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.6a1 1 0 01.3-.7l6-6A6 6 0 1121 9z"/></svg></span>
                     <span class="flex-1">Altas, cobros y llaveros</span>
                 </a>
+                <a :href="'{{ route('panel.molinete') }}' + (sede ? '?sede=' + sede : '')" target="_blank"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition text-neutral-300 hover:bg-black active:bg-black">
+                    <span class="w-5 h-5 shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg></span>
+                    <span class="flex-1">Pantalla molinete ↗</span>
+                </a>
+            </div>
+
+            <div>
+                <div class="px-2 pb-1 text-[11px] uppercase tracking-wide text-neutral-600">Control</div>
+                <a href="{{ route('panel.sucesos') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition text-neutral-300 hover:bg-black active:bg-black">
+                    <span class="w-5 h-5 shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg></span>
+                    <span class="flex-1">Sucesos (movimientos)</span>
+                </a>
             </div>
         </nav>
 
@@ -493,6 +507,8 @@
             </template>
         </div>
     </main>
+
+    @include('panel._popup-ingresos')
 </div>
 @endsection
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Sede;
 use App\Services\Gym\CategoriasArticulos;
 use App\Services\Gym\PanelGymService;
+use App\Services\Gym\Sucesos;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -56,7 +57,10 @@ class PanelGymController extends Controller
             'nombre' => ['required', 'string', 'max:255'],
             'categoria' => ['required', 'in:auto,'.implode(',', array_keys(CategoriasArticulos::CATEGORIAS))],
         ]);
+        $antes = $categorias->categoria($data['nombre']);
         $categorias->asignar($data['nombre'], $data['categoria']);
+        $despues = $categorias->categoria($data['nombre']);
+        Sucesos::registrar('config', 'categoria', "Cambió la categoría de {$data['nombre']}: {$antes} → {$despues}".($data['categoria'] === 'auto' ? ' (automática)' : ''));
 
         return response()->json(['ok' => true, 'categoria' => $categorias->categoria($data['nombre'])]);
     }

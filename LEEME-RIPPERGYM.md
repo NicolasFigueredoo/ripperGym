@@ -48,3 +48,13 @@ En Windows 7: actualización KB3140245 + `tls12-windows7.reg` + reiniciar.
 
 "Adentro" = ingreso aceptado en los últimos 90 min (`GYM_PERMANENCIA_MINUTOS`).
 No se sincronizan las tablas con contraseñas de Gym-Manager (`permisousuario`, `visordesucesos`).
+
+## Molinete en vivo, pases sin llavero, pagos y sucesos (dic 2026)
+Después de subir: `php artisan migrate --force` (crea la tabla `sucesos`) y `php artisan route:cache && php artisan view:cache`.
+
+- **Pantalla del molinete**: `/panel/molinete?sede=ID` (otra pestaña o segundo monitor). En Recepción y en el panel admin aparece además una cajita abajo a la derecha con cada pasada (se puede ocultar).
+  Las pasadas salen de `gm_ingresos`: llegan tan rápido como el agente sincronice `ingresos`. **Para verlas casi al instante, bajar ese intervalo del agente de 30 s a 3–5 s.**
+- **Historial de pagos**: en la ficha del socio (Recepción). Muestra todo lo que hay en `gm_cuotas`/`gm_ventas` para ese DNI, de todas las sedes. Si faltan pagos viejos, el agente tiene que mandar una vez `cuotasocio` completa (incremental desde Id 0).
+- **Hacer pasar (sin llavero)**: botón en la ficha del socio. Encola un cambio `tipo=puerta` con `accion=pase` y `dni`, `apellido`, `nombre`, `tarjeta`, `actividad`, `descontar` (1/0), `por_clases`, `usuario`.
+  Un agente viejo solo abre la puerta. **El agente nuevo debe además**: registrar el ingreso en la tabla `ingresos` de Gym-Manager y, si `descontar=1` y `por_clases=1`, restar 1 a `xclase` en `personal`; y devolver en el resultado `{"id":..,"ok":true,"clases":<lo que quedó>}`.
+- **Sucesos** (solo admin): `/panel/sucesos`. Registra ingresos al sistema (y fallidos), altas/cambios/bajas de socios con el antes→después, fotos, cobros, ventas, anulaciones, aperturas de puerta, pases, configuración de actividades y categorías, y los cambios de precio que se hagan en Gym-Manager (se detectan al sincronizar artículos/actividades). Se puede filtrar y bajar a Excel (CSV).

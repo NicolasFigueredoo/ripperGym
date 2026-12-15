@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Sede;
 use App\Services\Gym\ActividadesSede;
 use App\Services\Gym\CambiosSocios;
+use App\Services\Gym\Sucesos;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -136,7 +137,8 @@ class SociosController extends Controller
         $user = $request->user();
         $dni = $d['dni'];
         // Los ingresos (clases) se tocan en el alta y al cobrar (renovacion); en una modificacion comun no
-        $esAlta = ! DB::table('gm_socios')->where('sede_id', $sedeId)->where('dni', $dni)->exists();
+        $antes = DB::table('gm_socios')->where('sede_id', $sedeId)->where('dni', $dni)->first();
+        $esAlta = ! $antes;
         $clasesSet = $esAlta || $registrarCobro;
         $apellido = mb_strtoupper(trim($d['apellido']));
         $nombre = mb_strtoupper(trim($d['nombre']));
@@ -186,6 +188,39 @@ class SociosController extends Controller
             return $ids;
         });
 
+        $quien = "{$apellido} {$nombre} (DNI {$dni})";
+        $nuevo = [
+            'apellido' => $apellido, 'nombre' => $nombre, 'telefono' => $d['telefono'] ?? null, 'mail' => $d['mail'] ?? null,
+            'tarjeta' => $d['tarjeta'] ?? null, 'actividad' => $actividad['nombre'] ?? null, 'vence' => $d['vence'],
+        ];
+        if ($clasesSet) {
+            $nuevo['clases'] = $d['clases'] ?? null;
+        }
+        if ($esAlta) {
+            Sucesos::registrar('socio', 'alta', "Alta de socio {$quien}", $sedeId, $dni, ['nuevo' => $nuevo]);
+        } else {
+            $viejo = (array) $antes;
+            $viejo['actividad'] = $antes->observacion;
+            $viejo['vence'] = $antes->vence ? substr((string) $antes->vence, 0, 10) : null;
+            $dif = Sucesos::diferencias($viejo, $nuevo);
+            if ($dif) {
+                $campos = implode(', ', array_map(fn ($k, $v) => "{$k}: ".($v[0] ?? '—').' → '.($v[1] ?? '—'), array_keys($dif), $dif));
+                Sucesos::registrar('socio', 'modificar', "Modificó a {$quien}: {$campos}", $sedeId, $dni, ['cambios' => $dif]);
+            }
+        }
+        if ($foto !== null) {
+            Sucesos::registrar('socio', 'foto', "Cargó foto de {$quien}", $sedeId, $dni);
+        }
+        if ($registrarCobro) {
+            $medio = $cobro['medio'] ?? 'efectivo';
+            $ef = $medio === 'mp' ? 0 : (float) ($cobro['efectivo'] ?? 0);
+            $mp = $medio === 'efectivo' ? 0 : (float) ($cobro['mp'] ?? 0);
+            Sucesos::registrar('cobro', 'cuota', 'Cobró '.Sucesos::pesos($ef + $mp)." de {$actividad['nombre']} a {$quien}"
+                .' ('.($mp > 0 && $ef > 0 ? 'efectivo '.Sucesos::pesos($ef).' + MP '.Sucesos::pesos($mp) : ($mp > 0 ? 'Mercado Pago' : 'efectivo')).')'
+                .' · vence '.date('d/m/Y', strtotime($d['vence'])), $sedeId, $dni,
+                ['actividad' => $actividad['nombre'], 'efectivo' => $ef, 'mp' => $mp, 'vence' => $d['vence'], 'cambio_id' => $ids['cobro'] ?? null]);
+        }
+
         return response()->json(['ok' => true, 'ids' => $ids]);
     }
 
@@ -196,7 +231,10 @@ class SociosController extends Controller
             'sede_id' => ['required', 'integer', 'exists:sedes,id'],
             'dni' => ['required', 'regex:/^[0-9]{6,10}$/'],
         ]);
+        $socio = DB::table('gm_socios')->where('sede_id', $d['sede_id'])->where('dni', $d['dni'])->first();
         $id = $cambios->encolarBaja((int) $d['sede_id'], $d['dni'], $request->user()->id);
+        Sucesos::registrar('socio', 'baja', 'Eliminó al socio '.trim(($socio->apellido ?? '').' '.($socio->nombre ?? ''))." (DNI {$d['dni']})",
+            (int) $d['sede_id'], $d['dni'], $socio ? ['socio' => (array) $socio] : null);
 
         return response()->json(['ok' => true, 'id' => $id]);
     }
@@ -262,7 +300,12 @@ class SociosController extends Controller
         if (empty($d['meses']) && empty($d['dias'])) {
             throw ValidationException::withMessages(['meses' => 'Poné la duración en meses o en días.']);
         }
+        $antes = $actividades->buscar((int) $d['sede_id'], (int) $d['actividad_id']);
         $actividades->guardar((int) $d['sede_id'], (int) $d['actividad_id'], $d['meses'] ?? null, $d['dias'] ?? null, $d['clases'] ?? null);
+        $despues = $actividades->buscar((int) $d['sede_id'], (int) $d['actividad_id']);
+        $plan = fn ($a) => $a ? (($a['meses'] ? $a['meses'].' mes(es)' : $a['dias'].' día(s)').', '.($a['clases'] ? $a['clases'].' ingresos' : 'libre')) : '—';
+        Sucesos::registrar('config', 'actividad', 'Configuró la actividad '.($despues['nombre'] ?? $d['actividad_id']).': '.$plan($antes).' → '.$plan($despues),
+            (int) $d['sede_id'], null, ['antes' => $antes, 'despues' => $despues]);
 
         return response()->json(['ok' => true, 'actividades' => $actividades->lista((int) $d['sede_id'])]);
     }
@@ -272,8 +315,118 @@ class SociosController extends Controller
     {
         $d = $request->validate(['sede_id' => ['required', 'integer', 'exists:sedes,id']]);
         $id = $cambios->encolarPuerta((int) $d['sede_id'], $request->user()->id);
+        Sucesos::registrar('puerta', 'abrir', 'Abrió la puerta desde el panel', (int) $d['sede_id']);
 
         return response()->json(['ok' => true, 'id' => $id]);
+    }
+
+    /**
+     * POST /panel/api/socios/pasar {sede_id, dni, descontar}
+     * El socio se olvido el llavero: se abre la puerta a su nombre, queda registrado su ingreso
+     * y (si descontar) se le descuenta un ingreso de su plan.
+     */
+    public function pasar(Request $request, CambiosSocios $cambios): JsonResponse
+    {
+        $d = $request->validate([
+            'sede_id' => ['required', 'integer', 'exists:sedes,id'],
+            'dni' => ['required', 'regex:/^[0-9]{6,10}$/'],
+            'descontar' => ['nullable', 'boolean'],
+        ]);
+        $sedeId = (int) $d['sede_id'];
+        $socio = DB::table('gm_socios')->where('sede_id', $sedeId)->where('dni', $d['dni'])->first();
+        if (! $socio) {
+            throw ValidationException::withMessages(['dni' => 'Ese DNI no es socio de esta sede (o todavía se está cargando en Gym-Manager).']);
+        }
+        $descontar = (bool) ($d['descontar'] ?? true);
+        $hoy = today()->toDateString();
+        $vencido = ! $socio->vence || substr((string) $socio->vence, 0, 10) < $hoy;
+        $sinClases = $socio->por_clases && (int) $socio->clases <= 0;
+
+        $user = $request->user();
+        $id = $cambios->encolarPase($sedeId, $socio, $descontar, $user->name, $user->id);
+
+        $quien = trim($socio->apellido.' '.$socio->nombre)." (DNI {$socio->dni})";
+        $extra = [];
+        if ($descontar && $socio->por_clases) {
+            $extra[] = 'descuenta 1 ingreso (le quedaban '.(int) $socio->clases.')';
+        } elseif ($descontar) {
+            $extra[] = 'plan libre: queda registrado el ingreso';
+        } else {
+            $extra[] = 'sin descontar';
+        }
+        if ($vencido) {
+            $extra[] = 'CUOTA VENCIDA';
+        }
+        if ($sinClases) {
+            $extra[] = 'SIN INGRESOS DISPONIBLES';
+        }
+        Sucesos::registrar('puerta', 'pasar_socio', "Hizo pasar a {$quien} sin llavero · ".implode(' · ', $extra), $sedeId, $socio->dni,
+            ['descontar' => $descontar, 'vence' => $socio->vence, 'clases' => $socio->clases, 'por_clases' => (bool) $socio->por_clases, 'cambio_id' => $id]);
+
+        return response()->json(['ok' => true, 'id' => $id]);
+    }
+
+    /**
+     * GET /panel/api/socios/pagos?dni=X -> todos los pagos del socio (cuotas y productos, de todas las sedes),
+     * los que ya estan en Gym-Manager y los cobrados en el panel que todavia no llegaron.
+     */
+    public function pagos(Request $request): JsonResponse
+    {
+        $request->validate(['dni' => ['required', 'regex:/^[0-9]{1,20}$/']]);
+        $dni = (string) $request->input('dni');
+        $sedes = Sede::pluck('nombre', 'id');
+        $pagos = collect();
+        $yaEnGm = [];
+
+        foreach (['cuota' => 'gm_cuotas', 'producto' => 'gm_ventas'] as $tipo => $tabla) {
+            $filas = DB::table($tabla)->where('socio_dni', $dni)
+                ->orderByDesc('pagado_at')->orderByDesc('fecha_venta')->orderByDesc('origen_id')
+                ->limit(1000)->get();
+            foreach ($filas as $f) {
+                if (preg_match('/PANEL-(\d+)/', (string) $f->detalle, $m)) {
+                    $yaEnGm[(int) $m[1]] = true;
+                }
+                $pagos->push([
+                    'tipo' => $tipo,
+                    'fecha' => $f->pagado_at ? substr((string) $f->pagado_at, 0, 16) : ($f->fecha_venta ? substr((string) $f->fecha_venta, 0, 10) : null),
+                    'concepto' => $tipo === 'cuota' ? ($f->actividad ?: $f->articulo ?: 'Cuota') : ($f->articulo ?: 'Producto'),
+                    'importe' => (float) $f->precio,
+                    'medio' => $f->pago_electronico ? 'mp' : 'efectivo',
+                    'cobrado' => (bool) $f->cobrado,
+                    'usuario' => $f->usuario_cobra,
+                    'sede' => $sedes[$f->sede_id] ?? '',
+                    'pendiente' => false,
+                ]);
+            }
+        }
+
+        // Cobrados en el panel que todavia no aparecen en Gym-Manager
+        $cambios = DB::table('gm_cambios as c')->leftJoin('users as u', 'u.id', '=', 'c.user_id')
+            ->where('c.dni', $dni)->where('c.tipo', 'cobro')->whereIn('c.estado', ['pendiente', 'enviado', 'aplicado'])
+            ->get(['c.id', 'c.sede_id', 'c.datos', 'c.created_at', 'u.name']);
+        foreach ($cambios as $c) {
+            if (isset($yaEnGm[$c->id])) {
+                continue;
+            }
+            $x = json_decode($c->datos, true);
+            foreach (['efectivo', 'mp'] as $medio) {
+                if (($x[$medio] ?? 0) > 0) {
+                    $pagos->push([
+                        'tipo' => 'cuota', 'fecha' => substr((string) $c->created_at, 0, 16), 'concepto' => $x['actividad'] ?? 'Cuota',
+                        'importe' => (float) $x[$medio], 'medio' => $medio, 'cobrado' => true, 'usuario' => $x['usuario'] ?? $c->name,
+                        'sede' => $sedes[$c->sede_id] ?? '', 'pendiente' => true,
+                    ]);
+                }
+            }
+        }
+
+        $pagos = $pagos->sortByDesc('fecha')->values();
+
+        return response()->json([
+            'pagos' => $pagos,
+            'total' => round($pagos->where('cobrado', true)->sum('importe'), 2),
+            'cantidad' => $pagos->count(),
+        ]);
     }
 
     private function nombreCompleto(): string

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\Gym\CajaDia;
 use App\Services\Gym\CambiosSocios;
 use App\Services\Gym\CategoriasArticulos;
+use App\Services\Gym\Sucesos;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +85,15 @@ class VentasController extends Controller
         $user = $request->user();
         $id = $cambios->encolarVenta($sedeId, $filas, $user->name, $user->id);
 
+        $detalle = [];
+        foreach ($unidades as $u) {
+            $detalle[$u['a']] = ($detalle[$u['a']] ?? 0) + 1;
+        }
+        $mp = round($total - $efectivo, 2);
+        Sucesos::registrar('venta', 'venta', 'Vendió '.implode(', ', array_map(fn ($n, $c) => "{$c}× {$n}", array_keys($detalle), $detalle))
+            .' por '.Sucesos::pesos($total).' ('.($mp > 0 && $efectivo > 0 ? 'efectivo '.Sucesos::pesos($efectivo).' + MP '.Sucesos::pesos($mp) : ($mp > 0 ? 'Mercado Pago' : 'efectivo')).')',
+            $sedeId, null, ['items' => $detalle, 'total' => $total, 'efectivo' => $efectivo, 'mp' => $mp, 'cambio_id' => $id]);
+
         return response()->json(['ok' => true, 'id' => $id, 'total' => $total, 'efectivo' => $efectivo, 'mp' => round($total - $efectivo, 2)]);
     }
 
@@ -95,9 +105,37 @@ class VentasController extends Controller
             'ref' => ['required', 'string', 'max:60'],
         ]);
         $user = $request->user();
+        $que = $this->describirRef((int) $d['sede_id'], $d['ref']);
         $msg = $cambios->anular((int) $d['sede_id'], $d['ref'], $user->name, $user->id);
+        Sucesos::registrar('caja', 'anular', "Anuló {$que} · {$msg}", (int) $d['sede_id'], null, ['ref' => $d['ref']]);
 
         return response()->json(['ok' => true, 'mensaje' => $msg]);
+    }
+
+    /** Texto para el visor de sucesos: que movimiento se anulo */
+    private function describirRef(int $sedeId, string $ref): string
+    {
+        if (preg_match('/^gm:(cuotasocio|ventas):(\d+)$/', $ref, $m)) {
+            $f = DB::table($m[1] === 'cuotasocio' ? 'gm_cuotas' : 'gm_ventas')->where('sede_id', $sedeId)->where('origen_id', (int) $m[2])->first();
+            if ($f) {
+                $socio = trim(($f->apellido ?? '').' '.($f->nombre ?? ''));
+
+                return ($m[1] === 'cuotasocio' ? 'cobro de ' : 'venta de ').($f->actividad ?? $f->articulo ?? '').' '.Sucesos::pesos((float) $f->precio)
+                    .($socio && $socio !== 'CAJA' ? " de {$socio}" : '').' del '.date('d/m H:i', strtotime((string) ($f->pagado_at ?? $f->fecha_venta)));
+            }
+        }
+        if (preg_match('/^cambio:(\d+)$/', $ref, $m)) {
+            $c = DB::table('gm_cambios')->where('id', (int) $m[1])->first();
+            if ($c) {
+                $x = json_decode($c->datos, true);
+                $importe = $c->tipo === 'cobro' ? ($x['efectivo'] ?? 0) + ($x['mp'] ?? 0) : array_sum(array_column($x['filas'] ?? [], 'p'));
+
+                return ($c->tipo === 'cobro' ? 'cobro de '.($x['actividad'] ?? 'cuota').' de '.trim(($x['apellido'] ?? '').' '.($x['nombre'] ?? '')) : 'venta del panel')
+                    .' '.Sucesos::pesos((float) $importe);
+            }
+        }
+
+        return 'movimiento '.$ref;
     }
 
     /** GET /panel/api/caja?sede=ID -> caja del dia */

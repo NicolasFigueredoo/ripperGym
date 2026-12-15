@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
  * (Gym-Manager sigue manejando el molinete).
  *
  * Tipos:   socio (alta/modificar) | baja | cobro | foto | venta (productos) | anular (borra un cobro/venta) | puerta
+ *          puerta con accion "pase": se abre a nombre de un socio que no trajo el llavero
+ *          (el agente registra el ingreso en Gym-Manager y, si descontar=1 y es por clases, le resta 1 a xclase)
  * Estados: pendiente -> enviado (el agente lo tomo) -> aplicado | error   (cancelado: se anulo antes de que lo tome el agente)
  * El agente los procesa en orden de id: primero el socio, despues su foto y su cobro.
  */
@@ -162,6 +164,23 @@ class CambiosSocios
         return $this->insertar($sedeId, 'puerta', null, null, [], $userId);
     }
 
+    /**
+     * Abrir la puerta a nombre de un socio (se olvido el llavero).
+     * Un agente viejo lo toma como un "abrir puerta" comun; el nuevo ademas registra el ingreso y descuenta.
+     */
+    public function encolarPase(int $sedeId, object $socio, bool $descontar, string $usuario, ?int $userId): int
+    {
+        return $this->insertar($sedeId, 'puerta', $socio->dni, 'pase', [
+            'apellido' => $socio->apellido,
+            'nombre' => $socio->nombre,
+            'tarjeta' => $socio->tarjeta,
+            'actividad' => $socio->observacion,
+            'descontar' => $descontar ? 1 : 0,
+            'por_clases' => $socio->por_clases ? 1 : 0,
+            'usuario' => $usuario,
+        ], $userId);
+    }
+
     /** El llavero no puede estar en otro socio de la misma sede (ni en un cambio pendiente de otro socio). */
     public function verificarLlaveroLibre(int $sedeId, string $dni, string $tarjeta): void
     {
@@ -302,6 +321,11 @@ class CambiosSocios
 
             if ($ok && $cambio->tipo === 'socio') {
                 $this->reflejarSocio($sede->id, $cambio, $r);
+            }
+            // Pase manual: el agente devuelve cuantos ingresos le quedaron al socio
+            if ($ok && $cambio->tipo === 'puerta' && $cambio->dni && isset($r['clases']) && is_numeric($r['clases'])) {
+                DB::table('gm_socios')->where('sede_id', $sede->id)->where('dni', $cambio->dni)
+                    ->update(['clases' => (int) $r['clases'], 'updated_at' => now()]);
             }
             if ($ok && $cambio->tipo === 'baja') {
                 DB::table('gm_socios')->where('sede_id', $sede->id)->where('dni', $cambio->dni)->delete();

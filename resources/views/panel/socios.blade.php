@@ -49,6 +49,9 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0M5 11h14v10H5z"/></svg>
                 <span x-text="puerta.texto || 'Abrir puerta'"></span>
             </button>
+            @if ($esAdmin)
+                <a href="{{ route('panel.sucesos') }}" class="text-xs text-neutral-400 border border-ripper-line rounded-lg px-2.5 py-1.5 hover:bg-ripper-card">Sucesos</a>
+            @endif
             @unless ($esAdmin)
                 <form method="POST" action="{{ route('logout') }}">@csrf
                     <button class="text-xs text-neutral-400 border border-ripper-line rounded-lg px-2.5 py-1.5 hover:bg-ripper-card">Salir</button>
@@ -238,11 +241,55 @@
                     <button type="submit" :disabled="guardando" class="bg-ripper text-black font-black rounded-xl px-8 py-2.5 text-lg disabled:opacity-50"
                             x-text="guardando ? 'Guardando…' : (modo === 'editar' ? (c.registrar ? 'Guardar y cobrar' : 'Guardar cambios') : (c.registrar ? 'Dar de alta y cobrar' : 'Dar de alta'))"></button>
                     <button type="button" @click="nuevo()" class="border border-ripper-line rounded-xl px-4 py-2.5 hover:bg-black">Cancelar</button>
+                    <button type="button" x-show="modo === 'editar' && !esPendiente" @click="abrirPase()" class="flex items-center gap-2 bg-green-700 hover:bg-green-600 text-white font-black rounded-xl px-4 py-2.5"
+                            title="Se olvidó el llavero: abrir el molinete a su nombre">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0M5 11h14v10H5z"/></svg>
+                        Hacer pasar
+                    </button>
                     <button type="button" x-show="modo === 'editar'" @click="baja.abierta = true" class="border border-red-900 text-red-300 rounded-xl px-4 py-2.5 hover:bg-red-950/40">Eliminar</button>
                     <div x-show="mensaje" class="flex-1 min-w-[16rem] text-sm rounded-lg px-3 py-2"
                          :class="mensajeOk ? 'bg-green-950/40 border border-green-900 text-green-300' : 'bg-red-950/40 border border-red-900 text-red-300'" x-text="mensaje"></div>
                 </div>
             </form>
+
+            {{-- ----- Historial de pagos ----- --}}
+            <div x-show="modo === 'editar'" class="mt-5 border-t border-ripper-line pt-4">
+                <div class="flex items-center gap-3">
+                    <h3 class="font-black">Historial de pagos</h3>
+                    <span class="text-xs text-neutral-500" x-text="pagos.cargando ? 'Cargando…' : pagos.cantidad + ' pagos · total ' + pesos(pagos.total)"></span>
+                    <div class="seg grid-cols-3 w-64 ml-auto">
+                        <template x-for="k in [['','Todo'],['cuota','Cuotas'],['producto','Productos']]" :key="k[0]">
+                            <button type="button" @click="pagos.filtro = k[0]" :class="pagos.filtro === k[0] && 'on'" x-text="k[1]"></button>
+                        </template>
+                    </div>
+                </div>
+                <div class="mt-2 max-h-80 overflow-y-auto">
+                    <table class="w-full text-sm">
+                        <thead class="text-[11px] uppercase text-neutral-500 sticky top-0 bg-ripper-card">
+                            <tr><th class="text-left py-1">Fecha</th><th class="text-left">Hora</th><th class="text-left">Concepto</th><th class="text-left">Medio</th><th class="text-right">Importe</th><th class="text-left pl-3">Cobró</th><th class="text-left">Sede</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-ripper-line">
+                            <template x-for="(p, i) in pagosFiltrados()" :key="i">
+                                <tr :class="(p.pendiente || !p.cobrado) && 'text-neutral-400'">
+                                    <td class="py-1.5 tabular-nums" x-text="p.fecha ? fmt(p.fecha.slice(0, 10)) : '—'"></td>
+                                    <td class="tabular-nums text-neutral-400" x-text="p.fecha && p.fecha.length > 10 && p.fecha.slice(11, 16) !== '00:00' ? p.fecha.slice(11, 16) : '—'"></td>
+                                    <td class="truncate max-w-[14rem]">
+                                        <span x-text="p.concepto"></span>
+                                        <span x-show="p.tipo === 'producto'" class="text-[10px] text-neutral-500 ml-1">producto</span>
+                                        <span x-show="!p.cobrado" class="text-[10px] text-amber-300 ml-1">no cobrado</span>
+                                        <span x-show="p.pendiente" class="text-[10px] text-neutral-500 ml-1">cargando…</span>
+                                    </td>
+                                    <td :class="p.medio === 'mp' ? 'text-sky-400' : 'text-green-400'" x-text="p.medio === 'mp' ? 'MP' : 'Efectivo'"></td>
+                                    <td class="text-right font-bold" x-text="pesos(p.importe)"></td>
+                                    <td class="pl-3 text-xs text-neutral-500 truncate max-w-[8rem]" x-text="p.usuario || '—'"></td>
+                                    <td class="text-xs text-neutral-500 truncate max-w-[8rem]" x-text="p.sede"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                    <div x-show="!pagos.cargando && !pagosFiltrados().length" class="py-6 text-center text-sm text-neutral-500">No hay pagos registrados para este DNI.</div>
+                </div>
+            </div>
         </section>
     </main>
 
@@ -439,6 +486,50 @@
         </div>
     </div>
 
+    {{-- ============ HACER PASAR (sin llavero) ============ --}}
+    <div x-show="pase.abierta" class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" @keydown.escape.window="cerrarPase()">
+        <div class="bg-ripper-card border border-green-800 rounded-2xl p-5 max-w-md w-full" @click.outside="cerrarPase()">
+            <div class="flex gap-4">
+                <div class="w-20 h-24 rounded-xl bg-black overflow-hidden shrink-0 flex items-center justify-center text-3xl font-black text-neutral-600">
+                    <template x-if="fotoActual"><img :src="fotoActual" class="w-full h-full object-cover" alt=""></template>
+                    <template x-if="!fotoActual"><span x-text="(f.apellido || '?').slice(0, 1)"></span></template>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-lg font-black leading-tight" x-text="f.apellido + ' ' + f.nombre"></div>
+                    <div class="text-sm text-neutral-400" x-text="'DNI ' + f.dni"></div>
+                    <div class="text-sm mt-1" :class="venceOriginal && venceOriginal >= hoy ? 'text-green-400' : 'text-red-300'"
+                         x-text="venceOriginal ? (venceOriginal >= hoy ? 'Al día hasta ' : 'Vencido el ') + fmt(venceOriginal) : 'Sin vencimiento'"></div>
+                    <div x-show="clasesActuales !== null" class="text-sm" :class="clasesActuales > 0 ? 'text-neutral-300' : 'text-red-300'" x-text="'Le quedan ' + clasesActuales + ' ingresos'"></div>
+                </div>
+            </div>
+
+            <div x-show="!venceOriginal || venceOriginal < hoy" class="mt-3 text-sm bg-red-950/40 border border-red-900 text-red-300 rounded-lg px-3 py-2">
+                Tiene la cuota <b>vencida</b>. Si lo hacés pasar igual queda registrado en Sucesos a tu nombre.
+            </div>
+            <div x-show="clasesActuales !== null && clasesActuales <= 0" class="mt-3 text-sm bg-red-950/40 border border-red-900 text-red-300 rounded-lg px-3 py-2">
+                No le quedan ingresos en su plan.
+            </div>
+
+            <label class="mt-4 flex items-start gap-2 text-sm">
+                <input type="checkbox" x-model="pase.descontar" class="mt-0.5 w-4 h-4 accent-yellow-400">
+                <span><b>Descontar 1 ingreso</b> de su plan
+                    <span class="block text-xs text-neutral-500" x-text="clasesActuales !== null ? 'Queda en ' + Math.max(0, clasesActuales - 1) + ' ingresos.' : 'Su plan es libre: solo queda registrado el ingreso del día.'"></span>
+                </span>
+            </label>
+
+            <div x-show="pase.texto" class="mt-3 text-sm rounded-lg px-3 py-2"
+                 :class="pase.estado === 'error' ? 'bg-red-950/40 border border-red-900 text-red-300' : (pase.estado === 'aplicado' ? 'bg-green-950/40 border border-green-900 text-green-300' : 'bg-black border border-ripper-line text-neutral-300')"
+                 x-text="pase.texto"></div>
+
+            <div class="mt-5 flex gap-2">
+                <button @click="confirmarPase()" x-show="pase.estado !== 'aplicado'" :disabled="pase.enviando" class="flex-1 bg-green-700 hover:bg-green-600 text-white font-black rounded-xl py-3 text-lg disabled:opacity-50"
+                        x-text="pase.enviando ? 'Abriendo…' : 'Abrir puerta'"></button>
+                <button @click="cerrarPase()" class="flex-1 border border-ripper-line rounded-xl py-3" x-text="pase.estado === 'aplicado' ? 'Listo' : 'Cancelar'"></button>
+            </div>
+            <div x-show="!agenteOnline" class="mt-2 text-[11px] text-red-300">La PC del gimnasio no está conectada: la puerta no se va a abrir.</div>
+        </div>
+    </div>
+
     {{-- ============ CONFIRMAR BAJA ============ --}}
     <div x-show="baja.abierta" class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" @keydown.escape.window="baja.abierta = false">
         <div class="bg-ripper-card border border-red-900 rounded-2xl p-5 max-w-md w-full" @click.outside="baja.abierta = false">
@@ -486,6 +577,8 @@
         </div>
     </div>
     @endif
+
+    @include('panel._popup-ingresos')
 </div>
 @endsection
 
@@ -514,6 +607,9 @@ function recepcion() {
         camara: { activa: false, stream: null, error: '' },
         baja: { abierta: false, enviando: false },
         puerta: { enviando: false, texto: '', id: null },
+        pase: { abierta: false, enviando: false, descontar: true, id: null, estado: '', texto: '' },
+        pagos: { lista: [], total: 0, cantidad: 0, cargando: false, filtro: '', dni: null },
+        esPendiente: false,
         config: { abierta: false, mensaje: '' },
         articulos: [], v: { q: '', cat: 'productos', carrito: [], medio: 'efectivo', efectivo: 0, enviando: false, mensaje: '', mensajeOk: true },
         caja: { datos: null, soloMio: false, vista: 'detalle', anular: null, anulando: false, mensaje: '' },
@@ -568,6 +664,7 @@ function recepcion() {
                     if (terminados.some(c => c.tipo === 'socio' || c.tipo === 'baja')) this.buscar();
                     if (terminados.some(c => c.tipo === 'venta' || c.tipo === 'cobro')) { this.cargarCaja(); this.cargarArticulos(); }
                     this.seguirPuerta();
+                    this.seguirPase();
                 }
             }
             const activos = this.cambios.some(c => c.estado === 'pendiente' || c.estado === 'enviado');
@@ -582,7 +679,7 @@ function recepcion() {
         nuevo() {
             this.apagarCamara();
             this.modo = 'nuevo'; this.f = vacio(); this.c = cobroVacio(); this.err = {};
-            this.venceOriginal = null; this.clasesActuales = null; this.fotoActual = null;
+            this.venceOriginal = null; this.clasesActuales = null; this.fotoActual = null; this.esPendiente = false;
             this.f.fecha_alta = this.hoy;
             this.$nextTick(() => this.$refs.tarjeta && this.$refs.tarjeta.focus());
         },
@@ -597,6 +694,8 @@ function recepcion() {
             this.venceOriginal = s.vence || null;
             this.clasesActuales = s.por_clases && s.clases !== null ? s.clases : null;
             this.fotoActual = s.foto_version ? this.urlFoto(s.dni, s.foto_version) : null;
+            this.esPendiente = !!s.pendiente;
+            this.cargarPagos(s.dni);
         },
         async buscarDni() {
             if (this.modo !== 'nuevo' || this.f.dni.length < 6) return;
@@ -737,6 +836,45 @@ function recepcion() {
             setTimeout(() => this.puerta.texto = '', 3000);
         },
 
+        // ---------------------------------------------------------------- hacer pasar (sin llavero)
+        abrirPase() { this.pase = { abierta: true, enviando: false, descontar: true, id: null, estado: '', texto: '' }; },
+        cerrarPase() { this.pase.abierta = false; },
+        async confirmarPase() {
+            this.pase.enviando = true; this.pase.estado = 'enviado'; this.pase.texto = 'Abriendo el molinete…';
+            const { ok, status, j } = await this.api('{{ route('panel.socios.pasar') }}', { method: 'POST',
+                body: JSON.stringify({ sede_id: this.sede, dni: this.f.dni, descontar: this.pase.descontar }) });
+            if (!ok) {
+                this.pase.enviando = false; this.pase.estado = 'error';
+                this.pase.texto = status === 422 && j.errors ? Object.values(j.errors)[0][0] : 'No se pudo. Probá de nuevo.';
+                return;
+            }
+            this.pase.id = j.id;
+            this.cargarCambios();
+        },
+        seguirPase() {
+            if (!this.pase.id) return;
+            const c = this.cambios.find(x => x.id === this.pase.id);
+            if (!c || c.estado === 'pendiente' || c.estado === 'enviado') return;
+            this.pase.enviando = false; this.pase.id = null; this.pase.estado = c.estado;
+            if (c.estado === 'aplicado') {
+                this.pase.texto = '¡Puerta abierta! ' + (c.resultado || '');
+                if (this.pase.descontar && this.clasesActuales !== null) this.clasesActuales = Math.max(0, this.clasesActuales - 1);
+                this.buscar();
+            } else {
+                this.pase.texto = 'No abrió' + (c.resultado ? ': ' + c.resultado : '.');
+            }
+        },
+
+        // ---------------------------------------------------------------- historial de pagos
+        async cargarPagos(dni) {
+            this.pagos = { lista: [], total: 0, cantidad: 0, cargando: true, filtro: this.pagos.filtro, dni };
+            const { ok, j } = await this.api('{{ route('panel.socios.pagos') }}' + this.qs({ dni }));
+            if (this.pagos.dni !== dni) return;   // ya eligio otro socio
+            this.pagos.cargando = false;
+            if (ok) { this.pagos.lista = j.pagos; this.pagos.total = j.total; this.pagos.cantidad = j.cantidad; }
+        },
+        pagosFiltrados() { return this.pagos.filtro ? this.pagos.lista.filter(p => p.tipo === this.pagos.filtro) : this.pagos.lista; },
+
         // ---------------------------------------------------------------- vender
         async cargarArticulos() {
             if (!this.sede) return;
@@ -836,7 +974,7 @@ function recepcion() {
                 case 'venta': return 'Venta ' + this.pesos((c.datos.filas || []).reduce((t, f) => t + Number(f.p || 0), 0));
                 case 'baja': return 'Baja DNI ' + c.dni;
                 case 'foto': return 'Foto DNI ' + c.dni;
-                case 'puerta': return 'Abrir puerta';
+                case 'puerta': return c.accion === 'pase' ? 'Pasó ' + n : 'Abrir puerta';
                 case 'anular': return 'Anular ' + (c.datos.descripcion || 'movimiento');
                 default: return c.tipo;
             }
