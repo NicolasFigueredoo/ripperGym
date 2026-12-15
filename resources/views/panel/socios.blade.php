@@ -66,7 +66,7 @@
         {{-- ----- Buscador ----- --}}
         <section class="col-span-12 md:col-span-4 xl:col-span-3 min-h-0 flex flex-col bg-ripper-card border border-ripper-line rounded-2xl p-3">
             <div class="flex gap-2">
-                <input x-model="q" @input.debounce.300ms="buscar()" placeholder="DNI, apellido o llavero" class="inp text-sm">
+                <input x-model="q" @input.debounce.300ms="buscar()" data-lector placeholder="DNI, apellido o llavero" class="inp text-sm">
                 <button @click="nuevo()" class="text-sm font-bold bg-ripper text-black rounded-lg px-3 shrink-0">+ Nuevo</button>
             </div>
             <div class="mt-2 flex-1 min-h-0 overflow-y-auto divide-y divide-ripper-line">
@@ -160,7 +160,7 @@
                         </div>
                         <div class="col-span-6">
                             <div class="lbl">Credencial de ingreso (llavero o tarjeta)</div>
-                            <input x-ref="tarjeta" x-model="f.tarjeta" inputmode="numeric" autocomplete="off" maxlength="10"
+                            <input x-ref="tarjeta" x-model="f.tarjeta" data-lector inputmode="numeric" autocomplete="off" maxlength="10"
                                    @keydown.enter.prevent="trasLlavero()" @input="f.tarjeta = f.tarjeta.replace(/\D/g, '').slice(0, 10)"
                                    placeholder="Hacé clic acá y apoyá el llavero en el lector"
                                    class="w-full bg-black border-2 rounded-lg px-3 py-1.5 text-xl font-mono tracking-widest focus:outline-none"
@@ -297,7 +297,7 @@
     <main x-show="tab === 'vender'" class="flex-1 min-h-0 grid grid-cols-12 gap-3 p-3">
         <section class="col-span-12 md:col-span-7 min-h-0 flex flex-col bg-ripper-card border border-ripper-line rounded-2xl p-3">
             <div class="flex gap-2">
-                <input x-model="v.q" placeholder="Buscar producto o código" class="inp text-sm">
+                <input x-model="v.q" placeholder="Buscar producto o código (o escaneá con la pistola)" class="inp text-sm">
                 <div class="seg grid-cols-3 shrink-0 w-64">
                     <template x-for="k in [['','Todos'],['productos','Productos'],['servicios','Servicios']]" :key="k[0]">
                         <button @click="v.cat = k[0]" :class="v.cat === k[0] && 'on'" x-text="k[1]"></button>
@@ -308,6 +308,8 @@
                 <template x-for="a in articulosFiltrados()" :key="a.codigo">
                     <button @click="agregar(a)" class="text-left bg-black border border-ripper-line rounded-xl p-2.5 hover:border-ripper active:scale-[.98] transition">
                         <div class="text-sm font-semibold leading-tight line-clamp-2 min-h-[2.5rem]" x-text="a.nombre"></div>
+                        <div class="text-[10px] font-mono truncate" :class="a.barras.length ? 'text-neutral-600' : 'text-amber-600'"
+                             x-text="a.barras.length ? a.barras.join(' · ') : 'sin código de barras'"></div>
                         <div class="mt-1 flex items-end justify-between">
                             <span class="font-black text-ripper" x-text="pesos(a.precio)"></span>
                             <span class="text-[11px]" :class="a.stock > 0 ? 'text-neutral-500' : 'text-red-400'" x-text="'stock ' + a.stock"></span>
@@ -325,7 +327,7 @@
             </div>
             <div class="mt-2 flex-1 min-h-0 overflow-y-auto divide-y divide-ripper-line">
                 <template x-for="(it, i) in v.carrito" :key="it.codigo">
-                    <div class="py-2 flex items-center gap-2">
+                    <div class="py-2 flex items-center gap-2 rounded-lg transition-colors" :class="v.flash === it.codigo && 'bg-ripper/20'">
                         <div class="flex-1 min-w-0">
                             <div class="text-sm font-semibold truncate" x-text="it.nombre"></div>
                             <div class="text-xs text-neutral-500" x-text="pesos(it.precio) + ' c/u'"></div>
@@ -338,7 +340,7 @@
                         <div class="w-24 text-right font-bold" x-text="pesos(it.precio * it.cantidad)"></div>
                     </div>
                 </template>
-                <div x-show="!v.carrito.length" class="py-10 text-center text-sm text-neutral-500">Tocá un producto para agregarlo</div>
+                <div x-show="!v.carrito.length" class="py-10 text-center text-sm text-neutral-500">Tocá un producto o escanealo con la pistola</div>
             </div>
             <div class="pt-3 border-t border-ripper-line space-y-2">
                 <div class="flex items-end justify-between">
@@ -578,6 +580,86 @@
     </div>
     @endif
 
+    {{-- ============ VENTA RÁPIDA (al escanear un producto fuera de "Vender") ============ --}}
+    <div x-show="rapida.abierta" x-transition.opacity class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" @keydown.escape.window="rapida.abierta && cerrarRapida()">
+        <div class="bg-ripper-card border border-ripper rounded-2xl p-4 max-w-lg w-full max-h-[90vh] flex flex-col" @click.outside="cerrarRapida()">
+            <div class="flex items-center justify-between">
+                <h2 class="font-black text-lg">Venta rápida</h2>
+                <button x-show="v.carrito.length" @click="v.carrito = []; v.mensaje = ''" class="text-xs text-neutral-400">Vaciar</button>
+            </div>
+            <div class="text-xs text-neutral-500">Seguí escaneando para sumar productos.</div>
+            <div class="mt-2 flex-1 min-h-0 overflow-y-auto divide-y divide-ripper-line">
+                <template x-for="(it, i) in v.carrito" :key="it.codigo">
+                    <div class="py-2 px-1 flex items-center gap-2 rounded-lg transition-colors" :class="v.flash === it.codigo && 'bg-ripper/20'">
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm font-semibold truncate" x-text="it.nombre"></div>
+                            <div class="text-xs text-neutral-500" x-text="pesos(it.precio) + ' c/u'"></div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button @click="it.cantidad > 1 ? it.cantidad-- : v.carrito.splice(i, 1)" class="w-7 h-7 rounded-lg bg-black border border-ripper-line">−</button>
+                            <span class="w-7 text-center font-bold" x-text="it.cantidad"></span>
+                            <button @click="it.cantidad < 50 && it.cantidad++" class="w-7 h-7 rounded-lg bg-black border border-ripper-line">+</button>
+                        </div>
+                        <div class="w-24 text-right font-bold" x-text="pesos(it.precio * it.cantidad)"></div>
+                    </div>
+                </template>
+                <div x-show="!v.carrito.length && !v.mensaje" class="py-6 text-center text-sm text-neutral-500">No hay productos.</div>
+            </div>
+            <div class="pt-3 mt-2 border-t border-ripper-line space-y-2">
+                <div x-show="v.carrito.length" class="flex items-end justify-between">
+                    <span class="text-neutral-400">Total</span>
+                    <span class="text-3xl font-black text-ripper" x-text="pesos(totalCarrito())"></span>
+                </div>
+                <div x-show="v.carrito.length" class="seg grid-cols-3">
+                    <template x-for="m in [['efectivo','Efectivo'],['mp','Mercado Pago'],['mixto','Mixto']]" :key="m[0]">
+                        <button type="button" @click="v.medio = m[0]" :class="v.medio === m[0] && 'on'" x-text="m[1]"></button>
+                    </template>
+                </div>
+                <div x-show="v.carrito.length && v.medio === 'mixto'" class="flex items-center gap-2 text-sm">
+                    <span class="text-neutral-400">Efectivo $</span>
+                    <input type="number" min="0" x-model.number="v.efectivo" class="inp w-32">
+                    <span class="text-neutral-400 ml-auto">MP</span>
+                    <span class="font-bold" x-text="pesos(Math.max(0, totalCarrito() - Number(v.efectivo || 0)))"></span>
+                </div>
+                <div x-show="v.mensaje" class="text-sm rounded-lg px-3 py-2"
+                     :class="v.mensajeOk ? 'bg-green-950/40 border border-green-900 text-green-300' : 'bg-red-950/40 border border-red-900 text-red-300'" x-text="v.mensaje"></div>
+                <div class="flex gap-2">
+                    <button x-show="v.carrito.length" @click="cobrarVenta()" :disabled="v.enviando"
+                            class="flex-1 bg-ripper text-black font-black rounded-xl py-3 text-lg disabled:opacity-40"
+                            x-text="v.enviando ? 'Cobrando…' : 'Cobrar ' + pesos(totalCarrito())"></button>
+                    <button @click="rapida.abierta = false; irTab('vender')" class="border border-ripper-line rounded-xl px-3 text-sm">Ir a Vender</button>
+                    <button @click="cerrarRapida()" class="border border-ripper-line rounded-xl px-3 text-sm" x-text="v.carrito.length ? 'Después' : 'Cerrar'"></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ============ CÓDIGO DE BARRAS NUEVO ============ --}}
+    <div x-show="asignar.abierta" class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" @keydown.escape.window="asignar.abierta = false">
+        <div class="bg-ripper-card border border-amber-700 rounded-2xl p-4 max-w-lg w-full max-h-[90vh] flex flex-col" @click.outside="asignar.abierta = false">
+            <h2 class="font-black text-lg">Código no encontrado</h2>
+            <div class="text-sm text-neutral-400">El código <span class="font-mono text-ripper" x-text="asignar.barras"></span> no está cargado en ningún producto.
+                Elegí a qué producto pertenece y queda guardado: la próxima vez se reconoce solo.</div>
+            <input x-ref="asignarQ" x-model="asignar.q" placeholder="Buscar producto" class="inp text-sm mt-3">
+            <div class="mt-2 flex-1 min-h-0 overflow-y-auto divide-y divide-ripper-line">
+                <template x-for="a in articulosParaAsignar()" :key="a.codigo">
+                    <button @click="confirmarBarras(a)" :disabled="asignar.enviando" class="w-full text-left py-2 px-1 hover:bg-black rounded-lg flex items-center gap-2">
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm font-semibold truncate" x-text="a.nombre"></div>
+                            <div class="text-[10px] font-mono" :class="a.barras.length ? 'text-neutral-500' : 'text-amber-600'" x-text="a.barras.length ? 'ya tiene: ' + a.barras.join(' · ') : 'sin código'"></div>
+                        </div>
+                        <span class="font-bold text-ripper" x-text="pesos(a.precio)"></span>
+                    </button>
+                </template>
+            </div>
+            <div x-show="asignar.error" class="mt-2 text-sm bg-red-950/40 border border-red-900 text-red-300 rounded-lg px-3 py-2" x-text="asignar.error"></div>
+            <button @click="asignar.abierta = false" class="mt-3 border border-ripper-line rounded-xl py-2">Cancelar</button>
+        </div>
+    </div>
+
+    {{-- aviso chico al escanear --}}
+    <div x-show="lectorAviso" x-transition.opacity class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] bg-black border border-ripper text-sm rounded-xl px-4 py-2 shadow-lg" x-text="lectorAviso"></div>
+
     @include('panel._popup-ingresos')
 </div>
 @endsection
@@ -611,8 +693,12 @@ function recepcion() {
         pagos: { lista: [], total: 0, cantidad: 0, cargando: false, filtro: '', dni: null },
         esPendiente: false,
         config: { abierta: false, mensaje: '' },
-        articulos: [], v: { q: '', cat: 'productos', carrito: [], medio: 'efectivo', efectivo: 0, enviando: false, mensaje: '', mensajeOk: true },
+        articulos: [], v: { q: '', cat: 'productos', flash: null, carrito: [], medio: 'efectivo', efectivo: 0, enviando: false, mensaje: '', mensajeOk: true },
         caja: { datos: null, soloMio: false, vista: 'detalle', anular: null, anulando: false, mensaje: '' },
+        rapida: { abierta: false, timer: null },
+        asignar: { abierta: false, barras: '', q: '', enviando: false, error: '' },
+        lector: { buf: '', ultimo: 0, rapidas: 0, el: null, val: null },
+        lectorAviso: '', lectorAvisoTimer: null,
         esAdmin: @json($esAdmin),
         usuario: @json(auth()->user()->name),
 
@@ -626,12 +712,15 @@ function recepcion() {
             this.cargarTodo();
             setInterval(() => { if (this.tab === 'caja') this.cargarCaja(); }, 20000);
             setInterval(() => this.cargarArticulos(), 300000);
+            // Pistola de código de barras: escribe como un teclado muy rápido y termina con Enter.
+            window.addEventListener('keydown', e => this.teclaLector(e), true);
         },
         cargarTodo() { this.cargarActividades(); this.buscar(); this.cargarCambios(); this.cargarArticulos(); this.cargarCaja(); },
         cambioSede() { guardarLocal('rg_sede_socios', this.sede); this.nuevo(); this.v.carrito = []; this.cargarTodo(); },
         irTab(t) {
             this.tab = t; history.replaceState(null, '', '#' + t);
             if (t === 'caja') this.cargarCaja();
+            if (t === 'vender') this.rapida.abierta = false;   // el carrito es el mismo
             if (t !== 'socios') this.apagarCamara();
         },
 
@@ -883,7 +972,7 @@ function recepcion() {
         },
         articulosFiltrados() {
             const q = this.v.q.trim().toUpperCase();
-            return this.articulos.filter(a => (!this.v.cat || a.categoria === this.v.cat) && (!q || a.nombre.toUpperCase().includes(q) || String(a.codigo) === q));
+            return this.articulos.filter(a => (!this.v.cat || a.categoria === this.v.cat) && (!q || a.nombre.toUpperCase().includes(q) || a.barras.some(b => this.normBarras(b) === this.normBarras(q))));
         },
         agregar(a) {
             const it = this.v.carrito.find(x => x.codigo === a.codigo);
@@ -904,11 +993,89 @@ function recepcion() {
                 this.v.mensaje = 'Cobrado ' + this.pesos(j.total) + (j.mp > 0 && j.efectivo > 0 ? ' (efectivo ' + this.pesos(j.efectivo) + ' + MP ' + this.pesos(j.mp) + ')' : (j.mp > 0 ? ' por Mercado Pago' : ' en efectivo')) + '.';
                 this.v.carrito = []; this.v.efectivo = 0; this.v.medio = 'efectivo';
                 this.cargarCambios(); this.cargarCaja();
+                if (this.rapida.abierta) this.rapida.timer = setTimeout(() => { this.rapida.abierta = false; this.v.mensaje = ''; }, 2500);
             } else {
                 this.v.mensajeOk = false;
                 this.v.mensaje = j.errors ? Object.values(j.errors)[0][0] : 'No se pudo cobrar. Probá de nuevo.';
             }
         },
+
+        // ---------------------------------------------------------------- pistola de código de barras
+        teclaLector(e) {
+            const L = this.lector, ahora = performance.now();
+            const el = document.activeElement;
+            if (e.ctrlKey || e.altKey || e.metaKey || (el && el.closest && el.closest('[data-lector]'))) { L.buf = ''; return; }
+            const rapido = ahora - L.ultimo < 60;
+            if (e.key === 'Enter' || e.key === 'Tab') {
+                const codigo = L.buf.trim();
+                const esLector = codigo.length >= 4 && rapido && L.rapidas >= codigo.length - 1;
+                L.buf = '';
+                if (!esLector) return;
+                e.preventDefault(); e.stopPropagation();
+                // lo que la pistola tipeó en un campo, se saca
+                if (L.el && L.el.value !== L.val) { L.el.value = L.val; L.el.dispatchEvent(new Event('input', { bubbles: true })); }
+                this.escaneado(codigo);
+                return;
+            }
+            if (e.key.length !== 1) return;   // Shift, flechas, etc.
+            if (!rapido || !L.buf) {
+                L.buf = ''; L.rapidas = 0;
+                L.el = el && ('value' in el) && el.tagName !== 'BUTTON' ? el : null;
+                L.val = L.el ? L.el.value : null;
+            } else {
+                L.rapidas++;
+            }
+            L.buf += e.key; L.ultimo = ahora;
+        },
+        normBarras(s) { return String(s || '').trim().toUpperCase().replace(/^0+(?=.)/, ''); },
+        buscarBarras(codigo) {
+            const n = this.normBarras(codigo);
+            return this.articulos.find(a => a.barras.some(b => this.normBarras(b) === n)) || null;
+        },
+        avisoLector(t) {
+            this.lectorAviso = t; clearTimeout(this.lectorAvisoTimer);
+            this.lectorAvisoTimer = setTimeout(() => this.lectorAviso = '', 2500);
+        },
+        async escaneado(codigo) {
+            if (this.pase.abierta || this.baja.abierta || this.config.abierta || this.caja.anular) return;
+            if (this.asignar.abierta) { this.asignar.barras = codigo; this.asignar.error = ''; return; }
+            if (!this.articulos.length) await this.cargarArticulos();
+            const a = this.buscarBarras(codigo);
+            if (a) {
+                if (this.v.mensaje && this.v.mensajeOk) this.v.mensaje = '';
+                this.agregar(a);
+                this.v.flash = a.codigo; setTimeout(() => { if (this.v.flash === a.codigo) this.v.flash = null; }, 800);
+                if (this.tab !== 'vender') { clearTimeout(this.rapida.timer); this.rapida.abierta = true; }
+                else this.avisoLector('+1 ' + a.nombre);
+                return;
+            }
+            // 10 números sin producto: es un llavero. En Socios lo busca.
+            if (/^\d{10}$/.test(codigo)) {
+                if (this.tab === 'socios') { this.q = codigo; this.buscar(); }
+                return;
+            }
+            this.asignar = { abierta: true, barras: codigo, q: '', enviando: false, error: '' };
+            this.$nextTick(() => this.$refs.asignarQ && this.$refs.asignarQ.focus());
+        },
+        articulosParaAsignar() {
+            const q = this.asignar.q.trim().toUpperCase();
+            return this.articulos.filter(a => !q || a.nombre.toUpperCase().includes(q))
+                .sort((x, y) => (x.barras.length > 0) - (y.barras.length > 0) || (x.categoria !== 'productos') - (y.categoria !== 'productos'));
+        },
+        async confirmarBarras(a) {
+            this.asignar.enviando = true; this.asignar.error = '';
+            const { ok, j } = await this.api('{{ route('panel.articulos.barras') }}', { method: 'POST',
+                body: JSON.stringify({ sede_id: this.sede, codigo: a.codigo, barras: this.asignar.barras }) });
+            this.asignar.enviando = false;
+            if (!ok) { this.asignar.error = j.errors ? Object.values(j.errors)[0][0] : 'No se pudo guardar. Probá de nuevo.'; return; }
+            const barras = this.asignar.barras;
+            this.asignar.abierta = false;
+            await this.cargarArticulos();
+            // ahora ya se reconoce: se agrega como si lo hubiera escaneado
+            if (this.buscarBarras(barras)) this.escaneado(barras);
+            else this.agregar(a);
+        },
+        cerrarRapida() { this.rapida.abierta = false; if (!this.v.carrito.length) this.v.mensaje = ''; },
 
         // ---------------------------------------------------------------- caja
         async cargarCaja() {

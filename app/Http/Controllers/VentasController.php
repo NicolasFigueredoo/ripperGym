@@ -14,26 +14,79 @@ use Illuminate\Validation\ValidationException;
 /** Venta de productos en el mostrador y caja del dia (admin y cajero). */
 class VentasController extends Controller
 {
-    /** GET /panel/api/articulos?sede=ID -> productos de Gym-Manager con precio, stock y categoria */
+    /**
+     * GET /panel/api/articulos?sede=ID -> productos de Gym-Manager con precio, stock, categoria
+     * y codigos de barras (el de Gym-Manager + los asignados desde el panel).
+     */
     public function articulos(Request $request, CategoriasArticulos $categorias): JsonResponse
     {
         $request->validate(['sede' => ['required', 'integer', 'exists:sedes,id']]);
+
+        $asignados = [];
+        foreach (DB::table('gm_articulo_barras')->get(['barras', 'nombre']) as $b) {
+            $asignados[$b->nombre][] = $b->barras;
+        }
 
         $lista = DB::table('gm_articulos')
             ->where('sede_id', $request->integer('sede'))
             ->orderBy('nombre')
             ->get(['codigo', 'nombre', 'precio', 'stock'])
             ->filter(fn ($a) => trim((string) $a->nombre) !== '')
-            ->map(fn ($a) => [
-                'codigo' => $a->codigo,
-                'nombre' => trim($a->nombre),
-                'precio' => (float) $a->precio,
-                'stock' => (int) $a->stock,
-                'categoria' => $categorias->categoria($a->nombre),
-            ])
+            ->map(function ($a) use ($categorias, $asignados) {
+                $barras = $asignados[$categorias->normalizar($a->nombre)] ?? [];
+                $propio = ! str_starts_with((string) $a->codigo, 'SIN-COD-');
+                if ($propio) {
+                    array_unshift($barras, (string) $a->codigo);
+                }
+
+                return [
+                    'codigo' => $a->codigo,
+                    'nombre' => trim($a->nombre),
+                    'precio' => (float) $a->precio,
+                    'stock' => (int) $a->stock,
+                    'categoria' => $categorias->categoria($a->nombre),
+                    'barras' => array_values(array_unique($barras)),
+                    'barras_gm' => $propio,
+                ];
+            })
             ->values();
 
         return response()->json(['articulos' => $lista]);
+    }
+
+    /**
+     * POST /panel/api/articulos/barras {sede_id, codigo, barras}
+     * Asigna un codigo de barras escaneado a un producto que no lo tiene en Gym-Manager.
+     * Si el codigo ya estaba asignado a otro producto, pasa a este.
+     */
+    public function asignarBarras(Request $request, CategoriasArticulos $categorias): JsonResponse
+    {
+        $d = $request->validate([
+            'sede_id' => ['required', 'integer', 'exists:sedes,id'],
+            'codigo' => ['required', 'string', 'max:80'],
+            'barras' => ['required', 'string', 'max:80', 'regex:/^[\x21-\x7E]+$/'],
+        ], ['barras.regex' => 'El código escaneado tiene caracteres raros. Probá escanear de nuevo.']);
+        $barras = trim($d['barras']);
+
+        $art = DB::table('gm_articulos')->where('sede_id', $d['sede_id'])->where('codigo', $d['codigo'])->first();
+        if (! $art || trim((string) $art->nombre) === '') {
+            throw ValidationException::withMessages(['codigo' => 'Ese producto ya no existe en Gym-Manager.']);
+        }
+        $deGm = DB::table('gm_articulos')->where('sede_id', $d['sede_id'])->where('codigo', $barras)->first();
+        if ($deGm && $deGm->codigo !== $art->codigo) {
+            throw ValidationException::withMessages(['barras' => 'Ese código ya es de "'.trim($deGm->nombre).'" en Gym-Manager. Cambialo allá si está mal.']);
+        }
+
+        $nombre = $categorias->normalizar($art->nombre);
+        $antes = DB::table('gm_articulo_barras')->where('barras', $barras)->value('nombre');
+        DB::table('gm_articulo_barras')->updateOrInsert(
+            ['barras' => $barras],
+            ['nombre' => $nombre, 'user_id' => $request->user()->id, 'updated_at' => now(), 'created_at' => now()]
+        );
+        Sucesos::registrar('config', 'codigo_barras', "Asignó el código de barras {$barras} a ".trim($art->nombre)
+            .($antes && $antes !== $nombre ? " (antes era de {$antes})" : ''), (int) $d['sede_id'], null, ['barras' => $barras, 'articulo' => $art->codigo]);
+
+        return response()->json(['ok' => true]);
     }
 
     /**

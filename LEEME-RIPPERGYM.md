@@ -58,3 +58,11 @@ Después de subir: `php artisan migrate --force` (crea la tabla `sucesos`) y `ph
 - **Hacer pasar (sin llavero)**: botón en la ficha del socio. Encola un cambio `tipo=puerta` con `accion=pase` y `dni`, `apellido`, `nombre`, `tarjeta`, `actividad`, `descontar` (1/0), `por_clases`, `usuario`.
   Un agente viejo solo abre la puerta. **El agente nuevo debe además**: registrar el ingreso en la tabla `ingresos` de Gym-Manager y, si `descontar=1` y `por_clases=1`, restar 1 a `xclase` en `personal`; y devolver en el resultado `{"id":..,"ok":true,"clases":<lo que quedó>}`.
 - **Sucesos** (solo admin): `/panel/sucesos`. Registra ingresos al sistema (y fallidos), altas/cambios/bajas de socios con el antes→después, fotos, cobros, ventas, anulaciones, aperturas de puerta, pases, configuración de actividades y categorías, y los cambios de precio que se hagan en Gym-Manager (se detectan al sincronizar artículos/actividades). Se puede filtrar y bajar a Excel (CSV).
+
+## Pistola de código de barras (dic 2026)
+Después de subir: `php artisan migrate --force` (crea `gm_articulo_barras`) y `php artisan route:cache && php artisan view:cache`.
+
+- Los códigos salen de `articulos.codigobarras` de Gym-Manager (en el panel: `gm_articulos.codigo`). Los artículos sin código aparecen como `SIN-COD-...` y en Vender dicen "sin código de barras".
+- En Recepción, en cualquier pestaña, la pistola (que escribe como teclado y termina con Enter) agrega el producto: en **Vender** va directo al carrito; en **Socios** o **Caja** abre la ventana "Venta rápida" con el total y el botón Cobrar. Es el mismo carrito.
+- Si el código no está cargado, se elige el producto en la ventana que aparece y queda guardado en `gm_articulo_barras` (por nombre, vale para todas las sedes). Queda en Sucesos. No se escribe en Gym-Manager.
+- No se toman como producto los escaneos hechos en el campo del llavero ni en el buscador de socios. Un código de 10 números que no es de ningún producto se trata como llavero.

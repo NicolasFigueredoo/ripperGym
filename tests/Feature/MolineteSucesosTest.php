@@ -123,4 +123,31 @@ class MolineteSucesosTest extends TestCase
         $this->get('/panel/sucesos')->assertOk();
         $this->get('/panel/api/sucesos?csv=1')->assertOk();
     }
+
+    public function test_codigos_de_barras(): void
+    {
+        $art = fn ($codigo, $nombre) => DB::table('gm_articulos')->insert([
+            'sede_id' => $this->sede->id, 'codigo' => $codigo, 'nombre' => $nombre, 'precio' => 2500, 'stock' => 3,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $art('7790895000997', 'Agua 500ml');
+        $art('SIN-COD-abc123', 'Barrita proteica');
+
+        $r = $this->actingAs($this->cajero)->getJson('/panel/api/articulos?sede='.$this->sede->id)->assertOk();
+        $porNombre = collect($r->json('articulos'))->keyBy('nombre');
+        $this->assertSame(['7790895000997'], $porNombre['Agua 500ml']['barras']);
+        $this->assertSame([], $porNombre['Barrita proteica']['barras']);
+
+        // asigna un codigo al que no tiene
+        $this->postJson('/panel/api/articulos/barras', ['sede_id' => $this->sede->id, 'codigo' => 'SIN-COD-abc123', 'barras' => '7791234567890'])->assertOk();
+        $r = $this->getJson('/panel/api/articulos?sede='.$this->sede->id)->assertOk();
+        $this->assertSame(['7791234567890'], collect($r->json('articulos'))->keyBy('nombre')['Barrita proteica']['barras']);
+        $this->assertDatabaseHas('sucesos', ['accion' => 'codigo_barras', 'usuario' => 'Caja Uno']);
+
+        // no se puede pisar un codigo que ya es de otro producto en Gym-Manager
+        $this->postJson('/panel/api/articulos/barras', ['sede_id' => $this->sede->id, 'codigo' => 'SIN-COD-abc123', 'barras' => '7790895000997'])
+            ->assertStatus(422)->assertJsonValidationErrors('barras');
+
+        $this->get('/panel/socios')->assertOk()->assertSee('teclaLector');
+    }
 }

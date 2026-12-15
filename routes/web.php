@@ -46,6 +46,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/panel/molinete', [IngresosController::class, 'pantalla'])->name('panel.molinete');
         Route::get('/panel/api/ingresos', [IngresosController::class, 'ultimos'])->name('panel.ingresos');
         Route::get('/panel/api/articulos', [VentasController::class, 'articulos'])->name('panel.articulos');
+        Route::post('/panel/api/articulos/barras', [VentasController::class, 'asignarBarras'])->name('panel.articulos.barras');
         Route::post('/panel/api/ventas', [VentasController::class, 'vender'])->name('panel.ventas');
         Route::get('/panel/api/caja', [VentasController::class, 'caja'])->name('panel.caja');
     });
